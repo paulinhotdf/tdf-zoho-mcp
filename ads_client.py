@@ -39,6 +39,18 @@ def matches_any(text: str, terms: list[str]) -> bool:
     return any(normalize(t) in haystack for t in terms if t)
 
 
+def matches_all(text: str, terms: list[str]) -> bool:
+    """True if every term appears in text, ignoring case and accents."""
+    haystack = normalize(text)
+    cleaned = [normalize(t) for t in terms if t]
+    return bool(cleaned) and all(t in haystack for t in cleaned)
+
+
+def matches(text: str, terms: list[str], mode: str = "any") -> bool:
+    """Dispatch to matches_all or matches_any by mode."""
+    return matches_all(text, terms) if mode == "all" else matches_any(text, terms)
+
+
 def clean_customer_id(customer_id: str) -> str:
     """Google Ads customer IDs travel without dashes in the API path."""
     return re.sub(r"[^0-9]", "", customer_id or "")

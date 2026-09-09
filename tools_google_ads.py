@@ -21,7 +21,7 @@ import re
 import json
 import logging
 
-from ads_client import google_ads_search, google_ads_list_accounts, matches_any
+from ads_client import google_ads_search, google_ads_list_accounts, matches
 
 logger = logging.getLogger("zoho-mcp.google_ads")
 
@@ -260,6 +260,7 @@ def register_google_ads_tools(mcp):
         start_date: str,
         end_date: str,
         terms: str = "bebedouro",
+        match_mode: str = "any",
         customer_id: str = "",
     ) -> str:
         """
@@ -275,6 +276,12 @@ def register_google_ads_tools(mcp):
             end_date: Last day, inclusive (YYYY-MM-DD)
             terms: Comma-separated terms to match, accent and case insensitive
                    (e.g. "bebedouro,purificador")
+            match_mode: "any" (default) counts anything matching at least one
+                   term. "all" requires every term, and at group level tests
+                   the campaign name and group name together — so "bebedouro,
+                   mococa" matches an ad group named "Bebedouro" inside a
+                   campaign named "Mococa", without dragging in every other
+                   Mococa campaign.
             customer_id: Google Ads account ID. Defaults to GOOGLE_ADS_CUSTOMER_ID.
         """
         err = _valid_dates(start_date, end_date)
@@ -285,6 +292,13 @@ def register_google_ads_tools(mcp):
         if not term_list:
             return json.dumps(
                 {"error": True, "message": "Informe ao menos um termo de busca."},
+                ensure_ascii=False,
+            )
+
+        match_mode = (match_mode or "any").lower().strip()
+        if match_mode not in ("any", "all"):
+            return json.dumps(
+                {"error": True, "message": "match_mode deve ser 'any' ou 'all'."},
                 ensure_ascii=False,
             )
 
@@ -349,7 +363,7 @@ def register_google_ads_tools(mcp):
             campaign_names[cid] = name
             campaign_channel[cid] = camp.get("advertisingChannelType") or ""
 
-            if matches_any(name, term_list):
+            if matches(name, term_list, match_mode):
                 matched_campaign_ids.add(cid)
                 matched_campaigns.append({
                     "campaign_id": cid,
@@ -374,7 +388,8 @@ def register_google_ads_tools(mcp):
             if cid in matched_campaign_ids:
                 continue
             name = grp.get("name") or ""
-            if not matches_any(name, term_list):
+            scope = f"{camp.get('name') or ''} {name}" if match_mode == "all" else name
+            if not matches(scope, term_list, match_mode):
                 continue
             matched_groups.append({
                 "campaign_id": cid,
@@ -398,7 +413,8 @@ def register_google_ads_tools(mcp):
             if cid in matched_campaign_ids:
                 continue
             name = grp.get("name") or ""
-            if not matches_any(name, term_list):
+            scope = f"{camp.get('name') or ''} {name}" if match_mode == "all" else name
+            if not matches(scope, term_list, match_mode):
                 continue
             matched_groups.append({
                 "campaign_id": cid,
@@ -442,6 +458,7 @@ def register_google_ads_tools(mcp):
         return json.dumps({
             "period": {"start": start_date, "end": end_date},
             "terms": term_list,
+            "match_mode": match_mode,
             "customer_id": camp_result.get("customer_id"),
             "currency": currency,
             "total_cost": round(campaign_total + group_total, 2),

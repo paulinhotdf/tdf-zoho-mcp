@@ -72,6 +72,21 @@ Campanha que já casou pelo nome nunca é recontada no nível de grupo, então o
 total não conta duas vezes. O casamento ignora acento e caixa, e aceita vários
 termos separados por vírgula.
 
+### `match_mode`: `any` ou `all`
+
+Com vários termos, `any` (padrão) conta o que casar com **pelo menos um** —
+serve para "bebedouro,purificador", que são produtos irmãos.
+
+Já para cruzar produto **com** praça, `any` infla o número nos dois sentidos:
+soma toda campanha da praça, inclusive de outros produtos, e todo o produto de
+outras praças. Para isso existe `all`, que exige **todos** os termos e, no
+nível de grupo, testa nome da campanha e nome do grupo **juntos**. Assim um
+grupo "Bebedouro" dentro de uma campanha "Mococa" casa, sem arrastar a praça
+inteira.
+
+Com a mesma conta de exemplo, `bebedouro,mococa` dá R$ 3.700 em `all` e
+R$ 7.700 em `any` — mais que o dobro.
+
 A resposta separa quanto veio de campanha e quanto veio de grupo dentro de
 campanha genérica, traz o total da conta no período para comparação, e lista em
 `uninspected_campaigns` as campanhas com verba que não expuseram grupos para
@@ -81,9 +96,16 @@ total.
 Exemplo — bebedouro em agosto:
 
 ```
+# todo bebedouro, em qualquer praça
 google_ads_spend_by_term(start_date="2026-08-01",
                          end_date="2026-08-31",
                          terms="bebedouro")
+
+# só bebedouro de Mococa
+google_ads_spend_by_term(start_date="2026-08-01",
+                         end_date="2026-08-31",
+                         terms="bebedouro,mococa",
+                         match_mode="all")
 ```
 
 ## Rodando local

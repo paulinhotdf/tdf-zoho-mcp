@@ -14,7 +14,7 @@ import re
 import json
 import logging
 
-from ads_client import meta_get, clean_account_id, matches_any
+from ads_client import meta_get, clean_account_id, matches
 
 logger = logging.getLogger("zoho-mcp.meta_ads")
 
@@ -186,6 +186,7 @@ def register_meta_ads_tools(mcp):
         start_date: str,
         end_date: str,
         terms: str = "bebedouro",
+        match_mode: str = "any",
         account_id: str = "",
     ) -> str:
         """
@@ -199,6 +200,9 @@ def register_meta_ads_tools(mcp):
             start_date: First day, inclusive (YYYY-MM-DD)
             end_date: Last day, inclusive (YYYY-MM-DD)
             terms: Comma-separated terms to match, accent and case insensitive
+            match_mode: "any" (default) counts anything matching at least one
+                   term. "all" requires every term, and at ad set level tests
+                   the campaign name and ad set name together.
             account_id: Meta ad account ID. Defaults to META_AD_ACCOUNT_ID.
         """
         err = _valid_dates(start_date, end_date)
@@ -209,6 +213,13 @@ def register_meta_ads_tools(mcp):
         if not term_list:
             return json.dumps(
                 {"error": True, "message": "Informe ao menos um termo de busca."},
+                ensure_ascii=False,
+            )
+
+        match_mode = (match_mode or "any").lower().strip()
+        if match_mode not in ("any", "all"):
+            return json.dumps(
+                {"error": True, "message": "match_mode deve ser 'any' ou 'all'."},
                 ensure_ascii=False,
             )
 
@@ -241,7 +252,7 @@ def register_meta_ads_tools(mcp):
             name = row.get("campaign_name") or ""
             spend = _spend(row)
             account_total += spend
-            if matches_any(name, term_list):
+            if matches(name, term_list, match_mode):
                 matched_campaign_ids.add(cid)
                 matched_campaigns.append({
                     "campaign_id": cid,
@@ -258,7 +269,12 @@ def register_meta_ads_tools(mcp):
             if cid in matched_campaign_ids:
                 continue
             name = row.get("adset_name") or ""
-            if not matches_any(name, term_list):
+            scope = (
+                f"{row.get('campaign_name') or ''} {name}"
+                if match_mode == "all"
+                else name
+            )
+            if not matches(scope, term_list, match_mode):
                 continue
             matched_adsets.append({
                 "campaign_id": cid,
@@ -279,6 +295,7 @@ def register_meta_ads_tools(mcp):
         return json.dumps({
             "period": {"start": start_date, "end": end_date},
             "terms": term_list,
+            "match_mode": match_mode,
             "account_id": account,
             "total_spend": round(campaign_total + adset_total, 2),
             "breakdown": {
